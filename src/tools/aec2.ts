@@ -13,10 +13,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { buildCommand } from "../cli/args.js";
-import { toScoError } from "../cli/errors.js";
 import { globalFlags, resolveAec2, resolveWorkspace } from "../config.js";
 import type { ToolContext } from "./context.js";
-import { failureResult, runScoTool } from "./result.js";
+import { guardTool, runScoTool } from "./result.js";
 import { workspaceShape } from "./sco-flags.js";
 
 export function registerAec2Tools(server: McpServer, context: ToolContext): void {
@@ -30,15 +29,11 @@ export function registerAec2Tools(server: McpServer, context: ToolContext): void
         "List elastic compute clusters visible to the account (`sco aec2 clusters list`).",
       inputSchema: {},
     },
-    async () => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["aec2", "clusters", "list"], { flags: globals }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async () => {
+      return await runScoTool(context, {
+        argv: buildCommand(["aec2", "clusters", "list"], { flags: globals }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -55,19 +50,15 @@ export function registerAec2Tools(server: McpServer, context: ToolContext): void
           .describe("Cluster name; defaults to SCO_AEC2"),
       },
     },
-    async (args) => {
-      try {
-        const argv = buildCommand(["aec2", "clusters", "describe"], {
-          flags: {
-            ...globals,
-            name: resolveAec2(context.config, args.aec2Name),
-          },
-        });
-        return await runScoTool(context, { argv });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      const argv = buildCommand(["aec2", "clusters", "describe"], {
+        flags: {
+          ...globals,
+          name: resolveAec2(context.config, args.aec2Name),
+        },
+      });
+      return await runScoTool(context, { argv });
+    }),
   );
 
   server.registerTool(
@@ -85,19 +76,15 @@ export function registerAec2Tools(server: McpServer, context: ToolContext): void
           .describe("Cluster name; defaults to SCO_AEC2"),
       },
     },
-    async (args) => {
-      try {
-        const argv = buildCommand(["aec2", "clusters", "list-workerspec"], {
-          flags: {
-            ...globals,
-            "workspace-name": resolveWorkspace(context.config, args.workspace),
-            "aec2-name": resolveAec2(context.config, args.aec2Name),
-          },
-        });
-        return await runScoTool(context, { argv });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      const argv = buildCommand(["aec2", "clusters", "list-workerspec"], {
+        flags: {
+          ...globals,
+          "workspace-name": resolveWorkspace(context.config, args.workspace),
+          "aec2-name": resolveAec2(context.config, args.aec2Name),
+        },
+      });
+      return await runScoTool(context, { argv });
+    }),
   );
 }

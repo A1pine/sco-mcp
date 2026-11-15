@@ -11,10 +11,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { buildCommand } from "../cli/args.js";
-import { ScoError, toScoError } from "../cli/errors.js";
+import { ScoError } from "../cli/errors.js";
 import { globalFlags } from "../config.js";
 import type { ToolContext } from "./context.js";
-import { failureResult, runScoTool } from "./result.js";
+import { guardTool, runScoTool } from "./result.js";
 import { mutationShape } from "./sco-flags.js";
 
 const namespaceShape = {
@@ -72,17 +72,13 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
           .describe("List public platform images (-p)"),
       },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["ccr", "images", "list"], {
-            flags: { ...globals, "-p": args.publicOnly },
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["ccr", "images", "list"], {
+          flags: { ...globals, "-p": args.publicOnly },
+        }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -92,15 +88,11 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
       description: "List registry namespaces for the tenant (`sco ccr namespaces list`).",
       inputSchema: {},
     },
-    async () => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["ccr", "namespaces", "list"], { flags: globals }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async () => {
+      return await runScoTool(context, {
+        argv: buildCommand(["ccr", "namespaces", "list"], { flags: globals }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -112,18 +104,14 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
         name: z.string().min(1).describe("Namespace name"),
       },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["ccr", "namespaces", "get"], {
-            flags: globals,
-            positional: [args.name],
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["ccr", "namespaces", "get"], {
+          flags: globals,
+          positional: [args.name],
+        }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -144,27 +132,23 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
         ...mutationShape,
       },
     },
-    async (args) => {
-      try {
-        const argv = buildCommand(["ccr", "builds", "create"], {
-          flags: {
-            ...globals,
-            "-n": args.namespace,
-            "-f": args.dockerfile,
-            "-t": args.tag,
-            "-c": args.context,
-          },
-        });
-        return await runScoTool(context, {
-          argv,
-          destructive: true,
-          confirm: args.confirm,
-          dryRun: args.dryRun,
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      const argv = buildCommand(["ccr", "builds", "create"], {
+        flags: {
+          ...globals,
+          "-n": args.namespace,
+          "-f": args.dockerfile,
+          "-t": args.tag,
+          "-c": args.context,
+        },
+      });
+      return await runScoTool(context, {
+        argv,
+        destructive: true,
+        confirm: args.confirm,
+        dryRun: args.dryRun,
+      });
+    }),
   );
 
   server.registerTool(
@@ -174,17 +158,13 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
       description: "List image builds in a namespace (`sco ccr builds list`).",
       inputSchema: { ...namespaceShape },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["ccr", "builds", "list"], {
-            flags: { ...globals, "-n": args.namespace },
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["ccr", "builds", "list"], {
+          flags: { ...globals, "-n": args.namespace },
+        }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -194,18 +174,14 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
       description: "Fetch build details (`sco ccr builds get`).",
       inputSchema: { ...buildIdShape },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["ccr", "builds", "get"], {
-            flags: { ...globals, "-n": args.namespace },
-            positional: [args.buildId],
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["ccr", "builds", "get"], {
+          flags: { ...globals, "-n": args.namespace },
+          positional: [args.buildId],
+        }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -216,19 +192,15 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
         "Fetch the log of an image build (`sco ccr builds log`). Logs are returned as-is, not parsed.",
       inputSchema: { ...buildIdShape },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["ccr", "builds", "log"], {
-            flags: { ...globals, "-n": args.namespace },
-            positional: [args.buildId],
-          }),
-          parseJson: false,
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["ccr", "builds", "log"], {
+          flags: { ...globals, "-n": args.namespace },
+          positional: [args.buildId],
+        }),
+        parseJson: false,
+      });
+    }),
   );
 
   server.registerTool(
@@ -238,15 +210,11 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
       description: "List image labels for the account (`sco ccr labels list`).",
       inputSchema: {},
     },
-    async () => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["ccr", "labels", "list"], { flags: globals }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async () => {
+      return await runScoTool(context, {
+        argv: buildCommand(["ccr", "labels", "list"], { flags: globals }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -259,18 +227,14 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
         imageName: z.string().min(1).describe("Image name"),
       },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["ccr", "labels", "get"], {
-            flags: { ...globals, "-n": args.namespace },
-            positional: [args.imageName],
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["ccr", "labels", "get"], {
+          flags: { ...globals, "-n": args.namespace },
+          positional: [args.imageName],
+        }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -286,36 +250,32 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
         ...mutationShape,
       },
     },
-    async (args) => {
-      try {
-        const dimensions = (Object.keys(LABEL_DIMENSIONS) as LabelDimension[]).filter(
-          (key) => (args.tags[key]?.length ?? 0) > 0,
+    guardTool(async (args) => {
+      const dimensions = (Object.keys(LABEL_DIMENSIONS) as LabelDimension[]).filter(
+        (key) => (args.tags[key]?.length ?? 0) > 0,
+      );
+      if (dimensions.length === 0) {
+        throw new ScoError(
+          "SCO_INVALID_ARGS",
+          `provide at least one label dimension: ${Object.keys(LABEL_DIMENSIONS).join(", ")}`,
         );
-        if (dimensions.length === 0) {
-          throw new ScoError(
-            "SCO_INVALID_ARGS",
-            `provide at least one label dimension: ${Object.keys(LABEL_DIMENSIONS).join(", ")}`,
-          );
-        }
-
-        const tagFlags: Record<string, string[] | undefined> = {};
-        for (const key of dimensions) {
-          tagFlags[LABEL_DIMENSIONS[key]] = args.tags[key];
-        }
-
-        const argv = buildCommand(["ccr", "labels", "update"], {
-          flags: { ...globals, "-n": args.namespace, ...tagFlags },
-          positional: [args.imageName],
-        });
-        return await runScoTool(context, {
-          argv,
-          destructive: true,
-          confirm: args.confirm,
-          dryRun: args.dryRun,
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
       }
-    },
+
+      const tagFlags: Record<string, string[] | undefined> = {};
+      for (const key of dimensions) {
+        tagFlags[LABEL_DIMENSIONS[key]] = args.tags[key];
+      }
+
+      const argv = buildCommand(["ccr", "labels", "update"], {
+        flags: { ...globals, "-n": args.namespace, ...tagFlags },
+        positional: [args.imageName],
+      });
+      return await runScoTool(context, {
+        argv,
+        destructive: true,
+        confirm: args.confirm,
+        dryRun: args.dryRun,
+      });
+    }),
   );
 }

@@ -12,10 +12,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { buildCommand } from "../cli/args.js";
-import { ScoError, toScoError } from "../cli/errors.js";
+import { ScoError } from "../cli/errors.js";
 import { globalFlags } from "../config.js";
 import type { ToolContext } from "./context.js";
-import { failureResult, runScoTool } from "./result.js";
+import { guardTool, runScoTool } from "./result.js";
 import { mutationShape } from "./sco-flags.js";
 
 const volumeShape = {
@@ -61,17 +61,13 @@ export function registerAfsTools(server: McpServer, context: ToolContext): void 
           .describe("Limit the result to one volume"),
       },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["afs", "volume", "list"], {
-            flags: { ...globals, "-i": args.volumeId },
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["afs", "volume", "list"], {
+          flags: { ...globals, "-i": args.volumeId },
+        }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -85,17 +81,13 @@ export function registerAfsTools(server: McpServer, context: ToolContext): void 
         dirPath: z.string().min(1).optional().describe("Directory to list"),
       },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["afs", "volume", "ls"], {
-            flags: { ...globals, "-i": args.volumeId, "-d": args.dirPath },
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["afs", "volume", "ls"], {
+          flags: { ...globals, "-i": args.volumeId, "-d": args.dirPath },
+        }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -109,17 +101,13 @@ export function registerAfsTools(server: McpServer, context: ToolContext): void 
         dirPath: z.string().min(1).optional().describe("Directory to inspect"),
       },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["afs", "dir-quota", "list"], {
-            flags: { ...globals, "-i": args.volumeId, "-d": args.dirPath },
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["afs", "dir-quota", "list"], {
+          flags: { ...globals, "-i": args.volumeId, "-d": args.dirPath },
+        }),
+      });
+    }),
   );
 
   for (const verb of ["create", "update"] as const) {
@@ -130,28 +118,24 @@ export function registerAfsTools(server: McpServer, context: ToolContext): void 
         description: `${verb === "create" ? "Create" : "Update"} a directory quota rule (\`sco afs dir-quota ${verb}\`). Requires confirm: true.`,
         inputSchema: { ...quotaShape },
       },
-      async (args) => {
-        try {
-          requireQuotaValues(args.files, args.capacity);
-          const argv = buildCommand(["afs", "dir-quota", verb], {
-            flags: {
-              ...globals,
-              "-i": args.volumeId,
-              "-d": args.dirPath,
-              "--files": args.files,
-              "--capacity": args.capacity,
-            },
-          });
-          return await runScoTool(context, {
-            argv,
-            destructive: true,
-            confirm: args.confirm,
-            dryRun: args.dryRun,
-          });
-        } catch (error) {
-          return failureResult(toScoError(error));
-        }
-      },
+      guardTool(async (args) => {
+        requireQuotaValues(args.files, args.capacity);
+        const argv = buildCommand(["afs", "dir-quota", verb], {
+          flags: {
+            ...globals,
+            "-i": args.volumeId,
+            "-d": args.dirPath,
+            "--files": args.files,
+            "--capacity": args.capacity,
+          },
+        });
+        return await runScoTool(context, {
+          argv,
+          destructive: true,
+          confirm: args.confirm,
+          dryRun: args.dryRun,
+        });
+      }),
     );
   }
 
@@ -167,21 +151,17 @@ export function registerAfsTools(server: McpServer, context: ToolContext): void 
         ...mutationShape,
       },
     },
-    async (args) => {
-      try {
-        const argv = buildCommand(["afs", "dir-quota", "delete"], {
-          flags: { ...globals, "-i": args.volumeId, "-d": args.dirPath },
-        });
-        return await runScoTool(context, {
-          argv,
-          destructive: true,
-          confirm: args.confirm,
-          dryRun: args.dryRun,
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      const argv = buildCommand(["afs", "dir-quota", "delete"], {
+        flags: { ...globals, "-i": args.volumeId, "-d": args.dirPath },
+      });
+      return await runScoTool(context, {
+        argv,
+        destructive: true,
+        confirm: args.confirm,
+        dryRun: args.dryRun,
+      });
+    }),
   );
 
   server.registerTool(
@@ -195,17 +175,13 @@ export function registerAfsTools(server: McpServer, context: ToolContext): void 
         dirPath: z.string().min(1).optional().describe("Directory to inspect"),
       },
     },
-    async (args) => {
-      try {
-        return await runScoTool(context, {
-          argv: buildCommand(["afs", "dir-acl", "list"], {
-            flags: { ...globals, "-i": args.volumeId, "-d": args.dirPath },
-          }),
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      return await runScoTool(context, {
+        argv: buildCommand(["afs", "dir-acl", "list"], {
+          flags: { ...globals, "-i": args.volumeId, "-d": args.dirPath },
+        }),
+      });
+    }),
   );
 
   server.registerTool(
@@ -226,33 +202,29 @@ export function registerAfsTools(server: McpServer, context: ToolContext): void 
         ...mutationShape,
       },
     },
-    async (args) => {
-      try {
-        if ((args.users?.length ?? 0) === 0 && (args.groups?.length ?? 0) === 0) {
-          throw new ScoError(
-            "SCO_INVALID_ARGS",
-            "provide at least one user or group",
-          );
-        }
-        const argv = buildCommand(["afs", "dir-acl", "create"], {
-          flags: {
-            ...globals,
-            "-i": args.volumeId,
-            "-d": args.dirPath,
-            "-p": args.permission,
-            "-u": args.users,
-            "-g": args.groups,
-          },
-        });
-        return await runScoTool(context, {
-          argv,
-          destructive: true,
-          confirm: args.confirm,
-          dryRun: args.dryRun,
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
+    guardTool(async (args) => {
+      if ((args.users?.length ?? 0) === 0 && (args.groups?.length ?? 0) === 0) {
+        throw new ScoError(
+          "SCO_INVALID_ARGS",
+          "provide at least one user or group",
+        );
       }
-    },
+      const argv = buildCommand(["afs", "dir-acl", "create"], {
+        flags: {
+          ...globals,
+          "-i": args.volumeId,
+          "-d": args.dirPath,
+          "-p": args.permission,
+          "-u": args.users,
+          "-g": args.groups,
+        },
+      });
+      return await runScoTool(context, {
+        argv,
+        destructive: true,
+        confirm: args.confirm,
+        dryRun: args.dryRun,
+      });
+    }),
   );
 }

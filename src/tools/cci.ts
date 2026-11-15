@@ -16,11 +16,11 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { buildCommand } from "../cli/args.js";
-import { ScoError, toScoError } from "../cli/errors.js";
+import { ScoError } from "../cli/errors.js";
 import { globalFlags, resolveWorkspace } from "../config.js";
 import { cciAppSpecShape, renderCciConfig } from "./cci-config.js";
 import type { ToolContext } from "./context.js";
-import { failureResult, runScoTool } from "./result.js";
+import { guardTool, runScoTool } from "./result.js";
 import { mutationShape, workspaceShape } from "./sco-flags.js";
 
 const appNameShape = {
@@ -75,51 +75,47 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
         ...mutationShape,
       },
     },
-    async (args) => {
-      try {
-        if ((args.configPath === undefined) === (args.spec === undefined)) {
-          throw new ScoError(
-            "SCO_INVALID_ARGS",
-            "provide exactly one of configPath or spec",
-          );
-        }
-
-        const flags = {
-          ...globals,
-          "workspace-name": resolveWorkspace(context.config, args.workspace),
-          config: args.configPath,
-          ports: args.ports,
-        };
-
-        const yaml = args.spec === undefined ? undefined : renderCciConfig(args.spec);
-
-        const execute = (configPath?: string) =>
-          runScoTool(context, {
-            argv: buildCommand(
-              ["cci", "apps", "create"],
-              {
-                flags: { ...flags, config: configPath ?? flags.config },
-                positional: args.appName ? [args.appName] : [],
-              },
-            ),
-            destructive: true,
-            confirm: args.confirm,
-            dryRun: args.dryRun,
-            summary:
-              args.dryRun && yaml !== undefined
-                ? `generated config (temporary file removed after this call):\n\n${yaml}`
-                : undefined,
-          });
-
-        if (yaml === undefined) return await execute();
-
-        return await withRenderedConfig(yaml, (configPath) =>
-          execute(configPath),
+    guardTool(async (args) => {
+      if ((args.configPath === undefined) === (args.spec === undefined)) {
+        throw new ScoError(
+          "SCO_INVALID_ARGS",
+          "provide exactly one of configPath or spec",
         );
-      } catch (error) {
-        return failureResult(toScoError(error));
       }
-    },
+
+      const flags = {
+        ...globals,
+        "workspace-name": resolveWorkspace(context.config, args.workspace),
+        config: args.configPath,
+        ports: args.ports,
+      };
+
+      const yaml = args.spec === undefined ? undefined : renderCciConfig(args.spec);
+
+      const execute = (configPath?: string) =>
+        runScoTool(context, {
+          argv: buildCommand(
+            ["cci", "apps", "create"],
+            {
+              flags: { ...flags, config: configPath ?? flags.config },
+              positional: args.appName ? [args.appName] : [],
+            },
+          ),
+          destructive: true,
+          confirm: args.confirm,
+          dryRun: args.dryRun,
+          summary:
+            args.dryRun && yaml !== undefined
+              ? `generated config (temporary file removed after this call):\n\n${yaml}`
+              : undefined,
+        });
+
+      if (yaml === undefined) return await execute();
+
+      return await withRenderedConfig(yaml, (configPath) =>
+        execute(configPath),
+      );
+    }),
   );
 
   server.registerTool(
@@ -140,25 +136,21 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
         pageSize: z.number().int().min(1).max(500).optional(),
       },
     },
-    async (args) => {
-      try {
-        const argv = buildCommand(["cci", "apps", "list"], {
-          flags: {
-            ...globals,
-            "workspace-name": resolveWorkspace(context.config, args.workspace),
-            keyword: args.keyword,
-            "aec2-name": args.aec2Name,
-            state: args.state,
-            "page-token": args.pageToken,
-            "page-size": args.pageSize,
-            "-o": "json",
-          },
-        });
-        return await runScoTool(context, { argv });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      const argv = buildCommand(["cci", "apps", "list"], {
+        flags: {
+          ...globals,
+          "workspace-name": resolveWorkspace(context.config, args.workspace),
+          keyword: args.keyword,
+          "aec2-name": args.aec2Name,
+          state: args.state,
+          "page-token": args.pageToken,
+          "page-size": args.pageSize,
+          "-o": "json",
+        },
+      });
+      return await runScoTool(context, { argv });
+    }),
   );
 
   server.registerTool(
@@ -175,24 +167,20 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
           .describe("CLI output format"),
       },
     },
-    async (args) => {
-      try {
-        const argv = buildCommand(["cci", "apps", "describe"], {
-          flags: {
-            ...globals,
-            "workspace-name": resolveWorkspace(context.config, args.workspace),
-            "--format": args.format,
-          },
-          positional: [args.appName],
-        });
-        return await runScoTool(context, {
-          argv,
-          parseJson: args.format === "json",
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      const argv = buildCommand(["cci", "apps", "describe"], {
+        flags: {
+          ...globals,
+          "workspace-name": resolveWorkspace(context.config, args.workspace),
+          "--format": args.format,
+        },
+        positional: [args.appName],
+      });
+      return await runScoTool(context, {
+        argv,
+        parseJson: args.format === "json",
+      });
+    }),
   );
 
   server.registerTool(
@@ -210,38 +198,34 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
         ...mutationShape,
       },
     },
-    async (args) => {
-      try {
-        const provided = UPDATE_TARGETS.filter(
-          (key) => args[key] !== undefined,
+    guardTool(async (args) => {
+      const provided = UPDATE_TARGETS.filter(
+        (key) => args[key] !== undefined,
+      );
+      if (provided.length !== 1) {
+        throw new ScoError(
+          "SCO_INVALID_ARGS",
+          `provide exactly one of ${UPDATE_TARGETS.join(", ")}; the SCO CLI updates one property per call`,
         );
-        if (provided.length !== 1) {
-          throw new ScoError(
-            "SCO_INVALID_ARGS",
-            `provide exactly one of ${UPDATE_TARGETS.join(", ")}; the SCO CLI updates one property per call`,
-          );
-        }
-
-        const argv = buildCommand(["cci", "apps", "update"], {
-          flags: {
-            ...globals,
-            "workspace-name": resolveWorkspace(context.config, args.workspace),
-            replicas: args.replicas,
-            "display-name": args.displayName,
-            ports: args.ports,
-          },
-          positional: [args.appName],
-        });
-        return await runScoTool(context, {
-          argv,
-          destructive: true,
-          confirm: args.confirm,
-          dryRun: args.dryRun,
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
       }
-    },
+
+      const argv = buildCommand(["cci", "apps", "update"], {
+        flags: {
+          ...globals,
+          "workspace-name": resolveWorkspace(context.config, args.workspace),
+          replicas: args.replicas,
+          "display-name": args.displayName,
+          ports: args.ports,
+        },
+        positional: [args.appName],
+      });
+      return await runScoTool(context, {
+        argv,
+        destructive: true,
+        confirm: args.confirm,
+        dryRun: args.dryRun,
+      });
+    }),
   );
 
   for (const verb of ["start", "stop"] as const) {
@@ -256,25 +240,21 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
           ...mutationShape,
         },
       },
-      async (args) => {
-        try {
-          const argv = buildCommand(["cci", "apps", verb], {
-            flags: {
-              ...globals,
-              "workspace-name": resolveWorkspace(context.config, args.workspace),
-            },
-            positional: [args.appName],
-          });
-          return await runScoTool(context, {
-            argv,
-            destructive: true,
-            confirm: args.confirm,
-            dryRun: args.dryRun,
-          });
-        } catch (error) {
-          return failureResult(toScoError(error));
-        }
-      },
+      guardTool(async (args) => {
+        const argv = buildCommand(["cci", "apps", verb], {
+          flags: {
+            ...globals,
+            "workspace-name": resolveWorkspace(context.config, args.workspace),
+          },
+          positional: [args.appName],
+        });
+        return await runScoTool(context, {
+          argv,
+          destructive: true,
+          confirm: args.confirm,
+          dryRun: args.dryRun,
+        });
+      }),
     );
   }
 
@@ -290,24 +270,20 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
         ...mutationShape,
       },
     },
-    async (args) => {
-      try {
-        const argv = buildCommand(["cci", "apps", "delete"], {
-          flags: {
-            ...globals,
-            "workspace-name": resolveWorkspace(context.config, args.workspace),
-          },
-          positional: args.appNames,
-        });
-        return await runScoTool(context, {
-          argv,
-          destructive: true,
-          confirm: args.confirm,
-          dryRun: args.dryRun,
-        });
-      } catch (error) {
-        return failureResult(toScoError(error));
-      }
-    },
+    guardTool(async (args) => {
+      const argv = buildCommand(["cci", "apps", "delete"], {
+        flags: {
+          ...globals,
+          "workspace-name": resolveWorkspace(context.config, args.workspace),
+        },
+        positional: args.appNames,
+      });
+      return await runScoTool(context, {
+        argv,
+        destructive: true,
+        confirm: args.confirm,
+        dryRun: args.dryRun,
+      });
+    }),
   );
 }
