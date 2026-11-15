@@ -8,7 +8,6 @@
  */
 
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { z } from "zod";
 
 import { ScoError, toScoError } from "../cli/errors.js";
 import type { ScoRunResult } from "../cli/runner.js";
@@ -18,20 +17,6 @@ import type { ToolContext } from "./context.js";
 const STRUCTURED_STDOUT_CAP = 20_000;
 /** Cap for stdout embedded in the human-readable text block. */
 const TEXT_STDOUT_CAP = 60_000;
-
-export const toolOutputShape = {
-  command: z.string().describe("Exact command line that was executed"),
-  exitCode: z.number().describe("Process exit code (0 on success)"),
-  stdout: z.string().describe("Standard output, possibly truncated"),
-  stderr: z.string().describe("Standard error, possibly truncated"),
-  json: z
-    .unknown()
-    .optional()
-    .describe("Parsed JSON payload when stdout contained a JSON document"),
-  truncated: z.boolean().describe("True when the CLI output hit the byte cap"),
-  dryRun: z.boolean().describe("True when nothing was executed"),
-  durationMs: z.number().describe("Wall-clock duration of the CLI call"),
-} as const;
 
 export interface RunToolOptions {
   /** Arguments after the binary, already built with `buildCommand`. */
@@ -158,6 +143,23 @@ export function extractJson(raw: string): unknown | undefined {
   }
 
   return undefined;
+}
+
+/**
+ * Wrap a tool handler so any thrown `ScoError` (validation, missing config,
+ * runner failure) becomes a structured tool error instead of a bare protocol
+ * error. Keeps every module's failure shape identical.
+ */
+export function guardTool<Args>(
+  handler: (args: Args) => Promise<CallToolResult>,
+): (args: Args) => Promise<CallToolResult> {
+  return async (args: Args) => {
+    try {
+      return await handler(args);
+    } catch (error) {
+      return failureResult(toScoError(error));
+    }
+  };
 }
 
 export function failureResult(error: ScoError): CallToolResult {

@@ -261,4 +261,18 @@ describe("acp job tools", () => {
       await h.close();
     }
   });
+
+  it("shapes configuration failures as structured errors", async () => {
+    const h = await createHarness({ env: {} });
+    try {
+      const result = await h.call("sco_acp_job_list");
+      assert.equal(result.isError, true);
+      const payload = payloadOf(result);
+      assert.equal(payload.errorCode, "SCO_INVALID_ARGS");
+      assert.equal(payload.exitCode, -1);
+      assert.match(textOf(result), /SCO_WORKSPACE/);
+    } finally {
+      await h.close();
+    }
+  });
 });

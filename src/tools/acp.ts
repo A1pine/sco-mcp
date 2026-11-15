@@ -12,7 +12,7 @@ import { z } from "zod";
 import { buildCommand } from "../cli/args.js";
 import { globalFlags, resolveAec2, resolveWorkspace } from "../config.js";
 import type { ToolContext } from "./context.js";
-import { runScoTool } from "./result.js";
+import { guardTool, runScoTool } from "./result.js";
 import {
   jobIdShape,
   mutationShape,
@@ -108,7 +108,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       },
       annotations: { destructiveHint: true, idempotentHint: false },
     },
-    async (args) => {
+    guardTool(async (args) => {
       const mounts = (args.storageMounts ?? []).map(renderStorageMount);
       const argv = buildCommand(["acp", "jobs", "create"], {
         flags: {
@@ -139,7 +139,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
         confirm: args.confirm,
         dryRun: args.dryRun,
       });
-    },
+    }),
   );
 
   server.registerTool(
@@ -165,7 +165,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       },
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async (args) => {
+    guardTool(async (args) => {
       const argv = buildCommand(["acp", "jobs", "list"], {
         flags: {
           ...globals,
@@ -180,7 +180,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
         },
       });
       return runScoTool(context, { argv });
-    },
+    }),
   );
 
   server.registerTool(
@@ -196,7 +196,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       },
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async (args) => {
+    guardTool(async (args) => {
       const argv = buildCommand(["acp", "jobs", "describe"], {
         flags: {
           ...globals,
@@ -206,7 +206,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
         positional: [args.jobId],
       });
       return runScoTool(context, { argv });
-    },
+    }),
   );
 
   server.registerTool(
@@ -218,7 +218,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       inputSchema: { ...workspaceShape, ...jobIdShape },
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async (args) => {
+    guardTool(async (args) => {
       const argv = buildCommand(["acp", "jobs", "get-workers"], {
         flags: {
           ...globals,
@@ -227,7 +227,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
         positional: [args.jobId],
       });
       return runScoTool(context, { argv });
-    },
+    }),
   );
 
   server.registerTool(
@@ -250,7 +250,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       },
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async (args) => {
+    guardTool(async (args) => {
       const argv = buildCommand(["acp", "jobs", "stream-logs"], {
         flags: {
           ...globals,
@@ -262,7 +262,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
         positional: [args.jobId],
       });
       return runScoTool(context, { argv, parseJson: false });
-    },
+    }),
   );
 
   server.registerTool(
@@ -282,7 +282,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       },
       annotations: { destructiveHint: true, idempotentHint: false },
     },
-    async (args) => {
+    guardTool(async (args) => {
       const argv = buildCommand(["acp", "jobs", "copy"], {
         flags: {
           ...globals,
@@ -297,7 +297,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
         confirm: args.confirm,
         dryRun: args.dryRun,
       });
-    },
+    }),
   );
 
   for (const [name, verb, description] of [
@@ -316,7 +316,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
           idempotentHint: verb !== "start",
         },
       },
-      async (args) => {
+      guardTool(async (args) => {
         const argv = buildCommand(["acp", "jobs", verb], {
           flags: {
             ...globals,
@@ -330,7 +330,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
           confirm: args.confirm,
           dryRun: args.dryRun,
         });
-      },
+      }),
     );
   }
 }
