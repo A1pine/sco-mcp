@@ -1,0 +1,35 @@
+{
+  "name": "sco-mcp",
+  "version": "0.1.0",
+  "description": "MCP server exposing the SenseCore SCO CLI (ACP, CCI, AEC2, AFS, CCR) as typed tools",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "sco-mcp": "dist/src/index.js"
+  },
+  "main": "dist/src/server.js",
+  "files": [
+    "dist/src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/src/index.js",
+    "test": "npm run build && node --test \"dist/test/**/*.test.js\"",
+    "test:only": "node --test \"dist/test/**/*.test.js\"",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}
