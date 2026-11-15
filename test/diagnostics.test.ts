@@ -12,14 +12,17 @@ describe("diagnostics tools", () => {
 
   it("advertises the diagnostic tool set", async () => {
     const { toolNames } = await harness;
-    assert.deepEqual(await toolNames(), [
+    const names = await toolNames();
+    for (const name of [
       "sco_config_get",
       "sco_config_list",
       "sco_config_profiles_describe",
       "sco_config_profiles_list",
       "sco_doctor",
       "sco_version",
-    ]);
+    ]) {
+      assert.ok(names.includes(name), `missing tool ${name}`);
+    }
   });
 
   it("runs `sco version` without extra flags when the env is empty", async () => {

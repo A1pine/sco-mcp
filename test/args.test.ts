@@ -82,6 +82,10 @@ describe("buildArgs", () => {
       ["--zeta=1", "--alpha=2", "--mike=3"],
     );
   });
+
+  it("passes through short flags verbatim", () => {
+    assert.deepEqual(buildArgs({ flags: { "-o": "json" } }), ["-o=json"]);
+  });
 });
 
 describe("buildCommand", () => {

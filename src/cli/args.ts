@@ -53,7 +53,7 @@ export function buildArgs(input: BuildArgsInput = {}): string[] {
   for (const [rawName, value] of Object.entries(input.flags ?? {})) {
     if (value === undefined || value === null || value === false) continue;
 
-    const flag = `--${toFlagName(rawName)}`;
+    const flag = rawName.startsWith("-") ? rawName : `--${toFlagName(rawName)}`;
 
     if (value === true) {
       argv.push(flag);
