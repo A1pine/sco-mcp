@@ -262,6 +262,27 @@ describe("acp job tools", () => {
     }
   });
 
+  it("rejects fault-tolerance options without fault tolerance", async () => {
+    const h = await createHarness({ env: ENV });
+    try {
+      for (const extra of [
+        { enableAnomalyDetection: true },
+        { retryTimes: 2 },
+      ]) {
+        const result = await h.call("sco_acp_job_create", {
+          ...CREATE_ARGS,
+          ...extra,
+          confirm: true,
+        });
+        assert.equal(result.isError, true);
+        assert.match(textOf(result), /requires enableFaultTolerance: true/);
+      }
+      assert.equal(h.runner.requests.length, 0);
+    } finally {
+      await h.close();
+    }
+  });
+
   it("shapes configuration failures as structured errors", async () => {
     const h = await createHarness({ env: {} });
     try {

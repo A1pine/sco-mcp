@@ -10,6 +10,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { buildCommand } from "../cli/args.js";
+import { ScoError } from "../cli/errors.js";
 import { globalFlags, resolveAec2, resolveWorkspace } from "../config.js";
 import type { ToolContext } from "./context.js";
 import { guardTool, runScoTool } from "./result.js";
@@ -109,6 +110,22 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       annotations: { destructiveHint: true, idempotentHint: false },
     },
     guardTool(async (args) => {
+      // Both options are documented as requiring fault tolerance; sending them
+      // alone makes the CLI reject the whole submission with a vague error.
+      if (args.enableFaultTolerance !== true) {
+        for (const [flag, value] of [
+          ["enableAnomalyDetection", args.enableAnomalyDetection],
+          ["retryTimes", args.retryTimes],
+        ] as const) {
+          if (value !== undefined) {
+            throw new ScoError(
+              "SCO_INVALID_ARGS",
+              `${flag} requires enableFaultTolerance: true`,
+            );
+          }
+        }
+      }
+
       const mounts = (args.storageMounts ?? []).map(renderStorageMount);
       const argv = buildCommand(["acp", "jobs", "create"], {
         flags: {
