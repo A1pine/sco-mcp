@@ -41,9 +41,13 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
-      instructions:
-        "Tools for the SenseCore SCO CLI. Query tools are read-only; mutating tools require confirm: true and are " +
-        "blocked entirely when SCO_READ_ONLY=1. Workspace and AEC2 default to SCO_WORKSPACE / SCO_AEC2.",
+      instructions: [
+        "Typed tools for the SenseCore SCO CLI (ACP jobs, CCI apps, AEC2 clusters, AFS storage, CCR images).",
+        "Read tools run immediately. Mutating tools need confirm: true; without it they return the exact argv that",
+        "would have run. Pass dryRun: true to preview a mutation. Every mutation is refused when SCO_READ_ONLY=1.",
+        "Workspace-scoped tools default to SCO_WORKSPACE and cluster-scoped tools to SCO_AEC2.",
+        "Start with sco_doctor when a call fails unexpectedly, and prefer the typed tools over sco_raw.",
+      ].join(" "),
     },
   );
 

@@ -135,3 +135,17 @@ describe("diagnostics tools", () => {
     }
   });
 });
+
+describe("server metadata", () => {
+  it("advertises the safety contract in its instructions", async () => {
+    const h = await createHarness({ env: {} });
+    try {
+      const instructions = h.client.getInstructions() ?? "";
+      assert.match(instructions, /confirm: true/);
+      assert.match(instructions, /SCO_READ_ONLY/);
+      assert.match(instructions, /sco_doctor/);
+    } finally {
+      await h.close();
+    }
+  });
+});
