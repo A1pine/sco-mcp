@@ -82,7 +82,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ScoMcpConfig {
       "SCO_MAX_OUTPUT_BYTES",
     ),
     readOnly: parseBoolean(env.SCO_READ_ONLY, false),
-    allowRaw: parseBoolean(env.SCO_ALLOW_RAW, true),
+    allowRaw: parseBoolean(env.SCO_ALLOW_RAW, false),
   };
 }
 

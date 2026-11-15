@@ -68,7 +68,7 @@ describe("loadConfig", () => {
     assert.equal(config.timeoutMs, DEFAULT_TIMEOUT_MS);
     assert.equal(config.maxOutputBytes, DEFAULT_MAX_OUTPUT_BYTES);
     assert.equal(config.readOnly, false);
-    assert.equal(config.allowRaw, true);
+    assert.equal(config.allowRaw, false);
     assert.equal(config.workspace, undefined);
   });
 
@@ -83,7 +83,7 @@ describe("loadConfig", () => {
       SCO_TIMEOUT_MS: "9000",
       SCO_MAX_OUTPUT_BYTES: "2048",
       SCO_READ_ONLY: "true",
-      SCO_ALLOW_RAW: "off",
+      SCO_ALLOW_RAW: "on",
     });
     assert.deepEqual(config, {
       bin: "/opt/sco/bin/sco",
@@ -95,7 +95,7 @@ describe("loadConfig", () => {
       timeoutMs: 9000,
       maxOutputBytes: 2048,
       readOnly: true,
-      allowRaw: false,
+      allowRaw: true,
     });
   });
 
