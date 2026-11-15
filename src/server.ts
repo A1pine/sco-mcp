@@ -11,6 +11,7 @@ import { CliRunner, type ScoRunner } from "./cli/runner.js";
 import { loadConfig, type ScoMcpConfig } from "./config.js";
 import type { ToolContext } from "./tools/context.js";
 import { registerAcpTools } from "./tools/acp.js";
+import { registerCciTools } from "./tools/cci.js";
 import { registerDiagnosticsTools } from "./tools/diagnostics.js";
 
 export const SERVER_NAME = "sco-mcp";
@@ -44,6 +45,7 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
 
   registerDiagnosticsTools(server, context);
   registerAcpTools(server, context);
+  registerCciTools(server, context);
 
   return server;
 }

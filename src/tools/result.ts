@@ -46,6 +46,8 @@ export interface RunToolOptions {
   parseJson?: boolean;
   /** Overrides the configured timeout. */
   timeoutMs?: number;
+  /** Extra human-readable line rendered before the CLI output. */
+  summary?: string;
 }
 
 function clip(value: string, cap: number): { text: string; clipped: boolean } {
@@ -158,7 +160,7 @@ export function extractJson(raw: string): unknown | undefined {
   return undefined;
 }
 
-function failureResult(error: ScoError): CallToolResult {
+export function failureResult(error: ScoError): CallToolResult {
   const structuredContent = {
     command: String(error.details.command ?? ""),
     exitCode: -1,
@@ -212,13 +214,23 @@ export async function runScoTool(
     if (!result.dryRun && result.exitCode !== 0) {
       return {
         isError: true,
-        content: [{ type: "text", text: renderText(result, { json }) }],
+        content: [
+          {
+            type: "text",
+            text: renderText(result, { json, summary: options.summary }),
+          },
+        ],
         structuredContent: structured(result, json),
       };
     }
 
     return {
-      content: [{ type: "text", text: renderText(result, { json }) }],
+      content: [
+        {
+          type: "text",
+          text: renderText(result, { json, summary: options.summary }),
+        },
+      ],
       structuredContent: structured(result, json),
     };
   } catch (error) {
