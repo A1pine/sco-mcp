@@ -14,6 +14,7 @@ import { registerAcpTools } from "./tools/acp.js";
 import { registerAec2Tools } from "./tools/aec2.js";
 import { registerAfsTools } from "./tools/afs.js";
 import { registerCciTools } from "./tools/cci.js";
+import { registerCcrTools } from "./tools/ccr.js";
 import { registerDiagnosticsTools } from "./tools/diagnostics.js";
 
 export const SERVER_NAME = "sco-mcp";
@@ -50,6 +51,7 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
   registerCciTools(server, context);
   registerAec2Tools(server, context);
   registerAfsTools(server, context);
+  registerCcrTools(server, context);
 
   return server;
 }
