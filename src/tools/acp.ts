@@ -256,7 +256,8 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
           ...globals,
           workspaceName: resolveWorkspace(context.config, args.workspace),
           workerName: args.workerName,
-          containerName: args.containerName,
+          // The CLI spells this one flag with an underscore; see stream-logs docs.
+          "--container_name": args.containerName,
         },
         positional: [args.jobId],
       });

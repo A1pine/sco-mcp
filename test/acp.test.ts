@@ -183,7 +183,7 @@ describe("acp job tools", () => {
         "stream-logs",
         "--workspace-name=ws-1",
         "--worker-name=master-0",
-        "--container-name=main",
+        "--container_name=main",
         "job-42",
       ]);
       assert.ok(!argv.includes("--follow"));
