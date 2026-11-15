@@ -1,0 +1,227 @@
+/**
+ * Uniform execution + result shaping for every SCO tool.
+ *
+ * Tools call `runScoTool` with a ready argv. This module enforces the safety
+ * model (read-only mode, destructive confirmation), normalizes failures into
+ * MCP errors, and always returns both human-readable text and
+ * `structuredContent` so programmatic clients do not need to scrape text.
+ */
+
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+
+import { ScoError, toScoError } from "../cli/errors.js";
+import type { ScoRunResult } from "../cli/runner.js";
+import type { ToolContext } from "./context.js";
+
+/** Cap for stdout embedded in `structuredContent` (text gets its own cap). */
+const STRUCTURED_STDOUT_CAP = 20_000;
+/** Cap for stdout embedded in the human-readable text block. */
+const TEXT_STDOUT_CAP = 60_000;
+
+export const toolOutputShape = {
+  command: z.string().describe("Exact command line that was executed"),
+  exitCode: z.number().describe("Process exit code (0 on success)"),
+  stdout: z.string().describe("Standard output, possibly truncated"),
+  stderr: z.string().describe("Standard error, possibly truncated"),
+  json: z
+    .unknown()
+    .optional()
+    .describe("Parsed JSON payload when stdout contained a JSON document"),
+  truncated: z.boolean().describe("True when the CLI output hit the byte cap"),
+  dryRun: z.boolean().describe("True when nothing was executed"),
+  durationMs: z.number().describe("Wall-clock duration of the CLI call"),
+} as const;
+
+export interface RunToolOptions {
+  /** Arguments after the binary, already built with `buildCommand`. */
+  argv: string[];
+  /** Requires `confirm: true` and is blocked by `SCO_READ_ONLY=1`. */
+  destructive?: boolean;
+  /** Explicit user confirmation for destructive tools. */
+  confirm?: boolean;
+  /** Build and return the command without executing it. */
+  dryRun?: boolean;
+  /** Attempt JSON parsing of stdout (default true). */
+  parseJson?: boolean;
+  /** Overrides the configured timeout. */
+  timeoutMs?: number;
+}
+
+function clip(value: string, cap: number): { text: string; clipped: boolean } {
+  if (value.length <= cap) return { text: value, clipped: false };
+  return {
+    text: `${value.slice(0, cap)}\n… [${value.length - cap} characters clipped]`,
+    clipped: true,
+  };
+}
+
+function renderText(
+  result: ScoRunResult,
+  options: { json?: unknown; summary?: string },
+): string {
+  const header = `$ ${result.command}`;
+  const status = result.dryRun
+    ? "dry run: command not executed"
+    : `exit ${result.exitCode}${result.timedOut ? " (timed out)" : ""}`;
+
+  const body =
+    options.json !== undefined
+      ? JSON.stringify(options.json, null, 2)
+      : clip(result.stdout.trimEnd(), TEXT_STDOUT_CAP).text;
+
+  const parts = [header, status];
+  if (options.summary) parts.push(options.summary);
+  if (body) parts.push(body);
+  if (result.stderr.trim()) {
+    parts.push(`stderr:\n${clip(result.stderr.trimEnd(), TEXT_STDOUT_CAP).text}`);
+  }
+  return parts.join("\n\n");
+}
+
+function structured(result: ScoRunResult, json?: unknown): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    command: result.command,
+    exitCode: result.exitCode,
+    stdout: clip(result.stdout, STRUCTURED_STDOUT_CAP).text,
+    stderr: clip(result.stderr, STRUCTURED_STDOUT_CAP).text,
+    truncated: result.truncated,
+    dryRun: result.dryRun,
+    durationMs: result.durationMs,
+  };
+  // `undefined` is dropped by JSON serialization on the wire, so only attach
+  // the key when the CLI actually produced JSON.
+  if (json !== undefined) payload.json = json;
+  return payload;
+}
+
+/**
+ * Extract the first JSON document from mixed output.
+ *
+ * SCO commands sometimes print warnings before the JSON body, so the parser
+ * falls back to a brace/bracket-balanced scan that ignores braces inside
+ * strings.
+ */
+export function extractJson(raw: string): unknown | undefined {
+  const text = raw.trim();
+  if (!text) return undefined;
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    // fall through to the balanced scan
+  }
+
+  const start = Math.min(
+    ...[text.indexOf("{"), text.indexOf("[")].filter((index) => index >= 0),
+  );
+  if (!Number.isFinite(start) || start < 0) return undefined;
+
+  const open = text[start];
+  const close = open === "{" ? "}" : "]";
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === open) depth += 1;
+    if (char === close) {
+      depth -= 1;
+      if (depth === 0) {
+        const candidate = text.slice(start, index + 1);
+        try {
+          return JSON.parse(candidate);
+        } catch {
+          return undefined;
+        }
+      }
+    }
+  }
+
+  return undefined;
+}
+
+function failureResult(error: ScoError): CallToolResult {
+  const structuredContent = {
+    command: String(error.details.command ?? ""),
+    exitCode: -1,
+    stdout: "",
+    stderr: String(error.details.stderr ?? ""),
+    truncated: false,
+    dryRun: Boolean(error.details.dryRun ?? false),
+    durationMs: 0,
+    errorCode: error.code,
+  };
+  return {
+    isError: true,
+    content: [{ type: "text", text: error.toDisplayString() }],
+    structuredContent,
+  };
+}
+
+export async function runScoTool(
+  context: ToolContext,
+  options: RunToolOptions,
+): Promise<CallToolResult> {
+  const { config, runner } = context;
+
+  try {
+    if (options.destructive) {
+      if (config.readOnly) {
+        throw new ScoError(
+          "SCO_READ_ONLY",
+          "mutating commands are disabled because SCO_READ_ONLY is set",
+          { command: options.argv.join(" ") },
+        );
+      }
+      if (options.confirm !== true) {
+        throw new ScoError(
+          "SCO_CONFIRM_REQUIRED",
+          "this command mutates SCO state; re-run with confirm: true to execute it",
+          { argv: options.argv },
+        );
+      }
+    }
+
+    const result = await runner.run({
+      argv: options.argv,
+      dryRun: options.dryRun ?? false,
+      timeoutMs: options.timeoutMs,
+    });
+
+    const json =
+      options.parseJson === false ? undefined : extractJson(result.stdout);
+
+    if (!result.dryRun && result.exitCode !== 0) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: renderText(result, { json }) }],
+        structuredContent: structured(result, json),
+      };
+    }
+
+    return {
+      content: [{ type: "text", text: renderText(result, { json }) }],
+      structuredContent: structured(result, json),
+    };
+  } catch (error) {
+    return failureResult(toScoError(error));
+  }
+}
