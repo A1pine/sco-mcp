@@ -1,0 +1,204 @@
+# sco-mcp
+
+MCP server that exposes the [SenseCore SCO CLI](https://console.sensecore.cn) (`sco`)
+as typed tools: ACP training jobs, CCI container apps, AEC2 clusters, AFS storage
+and CCR images — without re-implementing any HTTP API.
+
+The CLI stays the source of truth. Every tool composes an argv array, runs it
+without a shell, and returns both human-readable text and structured output.
+
+```
+MCP host ── stdio ──▶ sco-mcp ── argv ──▶ sco ──▶ SenseCore APIs
+```
+
+## Requirements
+
+- Node.js ≥ 20.11
+- A working `sco` binary with credentials configured (`sco config list` succeeds)
+
+## Install
+
+```bash
+npm install
+npm run build
+```
+
+Point an MCP host at the built entry point. For OpenCode:
+
+```jsonc
+{
+  "mcp": {
+    "sco": {
+      "type": "local",
+      "command": ["node", "/absolute/path/to/sco-mcp/dist/src/index.js"],
+      "environment": {
+        "SCO_WORKSPACE": "e87cb6db-863c-4392-b6c7-31c04e91d462",
+        "SCO_AEC2": "e4a32c09-2eda-4b2e-a5ed-f73e11330a20"
+      }
+    }
+  }
+}
+```
+
+For Claude Desktop, use the same command under `mcpServers` with
+`"command": "node"` and `"args": ["/absolute/path/to/sco-mcp/dist/src/index.js"]`.
+
+Check the wiring with the `sco_doctor` tool: it reports the binary, version,
+config and available profiles in one call.
+
+## Configuration
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `SCO_BIN` | CLI executable (name or absolute path) | `sco` |
+| `SCO_WORKSPACE` | default workspace id for workspace-scoped tools | unset |
+| `SCO_AEC2` | default cluster name | unset |
+| `SCO_PROFILE` | default `--profile` | unset |
+| `SCO_SUBSCRIPTION` | default `--subscription` | unset |
+| `SCO_RESOURCE_GROUP` | default `--resource-group` | unset |
+| `SCO_TIMEOUT_MS` | per-invocation timeout | `120000` |
+| `SCO_MAX_OUTPUT_BYTES` | captured stdout/stderr cap | `1048576` |
+| `SCO_READ_ONLY` | reject every mutating tool | `false` |
+| `SCO_ALLOW_RAW` | register the `sco_raw` pass-through | `false` |
+
+Explicit tool arguments always win over environment defaults.
+
+## Tools
+
+All tools are prefixed `sco_`. Every result carries `structuredContent` with
+`command`, `exitCode`, `stdout`, `stderr`, `truncated`, `dryRun`, `durationMs`
+and, when stdout parses as JSON, the parsed `json` payload.
+
+### Diagnostics (6)
+
+`sco_version` · `sco_doctor` · `sco_config_list` · `sco_config_get` ·
+`sco_config_profiles_list` · `sco_config_profiles_describe`
+
+### ACP jobs (9)
+
+`sco_acp_job_create` · `sco_acp_job_list` · `sco_acp_job_describe` ·
+`sco_acp_job_workers` · `sco_acp_job_logs` · `sco_acp_job_copy` ·
+`sco_acp_job_start` · `sco_acp_job_stop` · `sco_acp_job_delete`
+
+`acp_job_exec` is deliberately absent: it allocates a TTY and hands over an
+interactive shell, which an MCP call cannot own. Use a CCI app when you need a
+long-lived box to poke at.
+
+### CCI apps (7)
+
+`sco_cci_app_create` · `sco_cci_app_list` · `sco_cci_app_describe` ·
+`sco_cci_app_update` · `sco_cci_app_start` · `sco_cci_app_stop` ·
+`sco_cci_app_delete`
+
+### AEC2 (3)
+
+`sco_aec2_cluster_list` · `sco_aec2_cluster_describe` · `sco_aec2_workerspec_list`
+
+Read-only on purpose: creating clusters or attaching nodes is a console task,
+not something an agent should do unattended.
+
+### AFS (8)
+
+`sco_afs_volume_list` · `sco_afs_volume_ls` · `sco_afs_dir_quota_list` ·
+`sco_afs_dir_quota_create` · `sco_afs_dir_quota_update` ·
+`sco_afs_dir_quota_delete` · `sco_afs_dir_acl_list` · `sco_afs_dir_acl_create`
+
+### CCR (10)
+
+`sco_ccr_image_list` · `sco_ccr_namespace_list` · `sco_ccr_namespace_get` ·
+`sco_ccr_build_create` · `sco_ccr_build_list` · `sco_ccr_build_get` ·
+`sco_ccr_build_log` · `sco_ccr_label_list` · `sco_ccr_label_get` ·
+`sco_ccr_label_update`
+
+### Escape hatch (opt-in)
+
+`sco_raw` is registered only when `SCO_ALLOW_RAW=1`. It takes an argv array,
+never a shell string. Verbs are classified: anything mutating
+(`create`, `delete`, `update`, `start`, `stop`, `copy`, `exec`, `activate`,
+`rename`, node operations) requires `confirm: true` and is refused under
+`SCO_READ_ONLY=1`. `--follow` is rejected because it would block until the
+timeout.
+
+## Safety model
+
+- Mutating tools need `confirm: true`. Without it they return
+  `SCO_CONFIRM_REQUIRED` **and the exact argv that would have run**, so the
+  caller can show the user before retrying.
+- `dryRun: true` returns the argv without executing anything. For CCI app
+  creation it also echoes the generated YAML.
+- `SCO_READ_ONLY=1` rejects mutations before the process is spawned.
+- Commands are spawned without a shell: no quoting bugs, no injection.
+- Each call has a timeout (`SIGTERM`, then `SIGKILL`) and a byte cap per stream.
+
+## Examples
+
+Submit a job, using the configured workspace and cluster:
+
+```jsonc
+{
+  "name": "sco_acp_job_create",
+  "arguments": {
+    "jobName": "train-llama",
+    "image": "registry.example.com/team/trainer:v1",
+    "trainingFramework": "pytorch",
+    "workerNodes": 4,
+    "workerSpec": "1x8-3090",
+    "command": "bash train.sh",
+    "storageMounts": [{ "volumeId": "vol-123", "path": "/data" }],
+    "confirm": true
+  }
+}
+```
+
+Preview a CCI app before creating it:
+
+```jsonc
+{
+  "name": "sco_cci_app_create",
+  "arguments": {
+    "appName": "debug-box",
+    "dryRun": true,
+    "spec": {
+      "resourcePool": { "name": "pool-1" },
+      "resourceSpec": { "name": "1x8-3090" },
+      "containers": [
+        {
+          "name": "main",
+          "image": "registry.example.com/team/dev:latest",
+          "cpu": 8,
+          "memory": "32Gi",
+          "command": ["sleep", "infinity"],
+          "mounts": [{ "id": "vol-123", "mountPath": "/data" }]
+        }
+      ]
+    }
+  }
+}
+```
+
+## Development
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm test            # build, then node --test over dist/test
+```
+
+No `sco` installation is required for tests: `test/helpers/fake-sco.mjs` is a
+controllable stub that records every argv to `$SCO_FAKE_LOG`. The suite covers
+the arg builder, config resolution, process runner, every tool's argv, the
+safety guards, and a full stdio round trip through a spawned server.
+
+```
+src/
+  cli/        argv builder, process runner, errors, YAML emitter
+  tools/      one module per SCO area + shared result/schema helpers
+  config.ts   environment resolution
+  server.ts   tool registration
+  index.ts    stdio entry point
+test/         unit, in-memory integration, stdio end-to-end
+docs/PLAN.md  feature plan and delivery log
+```
+
+## License
+
+MIT
