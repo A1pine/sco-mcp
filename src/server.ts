@@ -12,6 +12,7 @@ import { loadConfig, type ScoMcpConfig } from "./config.js";
 import type { ToolContext } from "./tools/context.js";
 import { registerAcpTools } from "./tools/acp.js";
 import { registerAec2Tools } from "./tools/aec2.js";
+import { registerAfsTools } from "./tools/afs.js";
 import { registerCciTools } from "./tools/cci.js";
 import { registerDiagnosticsTools } from "./tools/diagnostics.js";
 
@@ -48,6 +49,7 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
   registerAcpTools(server, context);
   registerCciTools(server, context);
   registerAec2Tools(server, context);
+  registerAfsTools(server, context);
 
   return server;
 }
