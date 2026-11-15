@@ -11,7 +11,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFile } from "node:child_process";
 import { after, describe, it } from "node:test";
+import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -51,6 +53,8 @@ async function callTool(
 ): Promise<CallToolResult> {
   return (await client.callTool({ name, arguments: args })) as unknown as CallToolResult;
 }
+
+const run = promisify(execFile);
 
 async function tempLog(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "sco-mcp-e2e-"));
@@ -114,5 +118,13 @@ describe("stdio end-to-end", () => {
     } finally {
       await client.close();
     }
+  });
+});
+
+describe("cli flags", () => {
+  it("prints help that matches the real defaults", async () => {
+    const { stdout } = await run(process.execPath, [ENTRY, "--help"]);
+    assert.match(stdout, /set to 1 to expose the sco_raw escape hatch/);
+    assert.match(stdout, /SCO_ALLOW_RAW/);
   });
 });

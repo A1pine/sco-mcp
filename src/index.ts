@@ -24,7 +24,7 @@ Configuration is read from the environment:
   SCO_TIMEOUT_MS          per-call timeout (default: 120000)
   SCO_MAX_OUTPUT_BYTES    per-stream output cap (default: 1048576)
   SCO_READ_ONLY           set to 1 to block mutating tools
-  SCO_ALLOW_RAW           set to 0 to disable the sco_raw escape hatch
+  SCO_ALLOW_RAW           set to 1 to expose the sco_raw escape hatch
 `;
 
 async function main(): Promise<void> {
