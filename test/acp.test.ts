@@ -124,6 +124,36 @@ describe("acp job tools", () => {
     }
   });
 
+  it("previews a mutation without confirmation", async () => {
+    const h = await createHarness({ env: ENV });
+    try {
+      const result = await h.call("sco_acp_job_create", {
+        ...CREATE_ARGS,
+        dryRun: true,
+      });
+      assert.equal(result.isError, undefined);
+      assert.equal(payloadOf(result).dryRun, true);
+      assert.match(textOf(result), /acp jobs create/);
+      assert.equal(h.runner.lastRequest().dryRun, true);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("allows a preview even in read-only mode", async () => {
+    const h = await createHarness({ env: { ...ENV, SCO_READ_ONLY: "1" } });
+    try {
+      const result = await h.call("sco_acp_job_create", {
+        ...CREATE_ARGS,
+        dryRun: true,
+      });
+      assert.equal(result.isError, undefined);
+      assert.match(textOf(result), /acp jobs create/);
+    } finally {
+      await h.close();
+    }
+  });
+
   it("passes list filters and requests JSON", async () => {
     const h = await createHarness({ env: ENV });
     try {

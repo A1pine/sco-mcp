@@ -185,21 +185,25 @@ export async function runScoTool(
   options: RunToolOptions,
 ): Promise<CallToolResult> {
   const { config, runner } = context;
+  // A dry run never spawns anything, so it needs neither confirmation nor a
+  // read-only exemption. Preview must work before confirming, otherwise the
+  // caller cannot inspect the argv it is being asked to approve.
+  const previewing = options.dryRun === true;
 
   try {
-    if (options.destructive) {
+    if (options.destructive && !previewing) {
       if (config.readOnly) {
         throw new ScoError(
           "SCO_READ_ONLY",
           "mutating commands are disabled because SCO_READ_ONLY is set",
-          { command: options.argv.join(" ") },
+          { command: options.argv.join(" "), argv: options.argv },
         );
       }
       if (options.confirm !== true) {
         throw new ScoError(
           "SCO_CONFIRM_REQUIRED",
           "this command mutates SCO state; re-run with confirm: true to execute it",
-          { argv: options.argv },
+          { command: options.argv.join(" "), argv: options.argv },
         );
       }
     }
