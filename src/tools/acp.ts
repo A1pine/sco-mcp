@@ -164,7 +164,7 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
     {
       title: "List ACP jobs",
       description:
-        "List jobs in a workspace with optional state/user/time filters (`sco acp jobs list -o json`). Prefer this over describe when you only have a name, since job ids are returned here.",
+        "List jobs in a workspace with optional state/user/time filters (`sco acp jobs list -o json`). Each entry carries a full resource `id` (use its trailing segment, e.g. om-59u5pwy4) and a `display_name`; the CLI resolves job ids and job names, not display names.",
       inputSchema: {
         ...workspaceShape,
         pageSize: z.number().int().min(1).max(500).optional().describe("Jobs per page (default 10)"),

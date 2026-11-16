@@ -96,5 +96,7 @@ export const jobIdShape = {
   jobId: z
     .string()
     .min(1)
-    .describe("ACP job id (from sco_acp_job_list)"),
+    .describe(
+      "ACP job id (trailing segment of `id` from sco_acp_job_list, e.g. om-59u5pwy4) or job name. The display_name is not accepted by the CLI.",
+    ),
 } as const;
