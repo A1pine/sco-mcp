@@ -16,6 +16,21 @@ MCP host ── stdio ──▶ sco-mcp ── argv ──▶ sco ──▶ Sens
 - Node.js ≥ 20.11
 - A working `sco` binary with credentials configured (`sco config list` succeeds)
 
+Verified against SCO CLI 2.0.5 (`Runtime: launcher`) with `sco config list`
+reporting an active profile.
+
+> The CLI is not always on `PATH` — a self-updating install lives at
+> `~/.sco/bin/sco`. Set `SCO_BIN` to the absolute path when in doubt.
+
+### Known CLI quirks this server handles
+
+| Behaviour | Handling |
+| --- | --- |
+| `sco` is a launcher that forks a runtime child | timeouts signal the whole process group, then settle on a deadline instead of waiting for EOF (a surviving child would otherwise hold the pipes open forever) |
+| `sco version` reports on stderr, not stdout | `sco_doctor` reports both streams |
+| `sco ccr images list` / `sco ccr labels list` can block on registry access | returns `SCO_TIMEOUT` after `SCO_TIMEOUT_MS` instead of hanging |
+| `--container_name` uses an underscore in `acp jobs stream-logs` | mapped explicitly, not derived from the flag name |
+
 ## Install
 
 ```bash
