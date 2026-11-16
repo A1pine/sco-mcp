@@ -84,10 +84,15 @@ All tools are prefixed `sco_`. Every result carries `structuredContent` with
 `command`, `exitCode`, `stdout`, `stderr`, `truncated`, `dryRun`, `durationMs`
 and, when stdout parses as JSON, the parsed `json` payload.
 
-### Diagnostics (6)
+### Diagnostics (7)
 
-`sco_version` · `sco_doctor` · `sco_config_list` · `sco_config_get` ·
-`sco_config_profiles_list` · `sco_config_profiles_describe`
+`sco_version` · `sco_doctor` · `sco_capabilities` · `sco_config_list` ·
+`sco_config_get` · `sco_config_profiles_list` · `sco_config_profiles_describe`
+
+`sco_capabilities` probes `sco <group> --help` and reports which subcommands
+this installation actually accepts. Reach for it when a documented command
+fails: components ship independently, so `sco ccr builds` is absent on
+sco-ccr v1.2.0 even though it exists in the docs.
 
 ### ACP jobs (9)
 
@@ -139,11 +144,17 @@ timeout.
 - Mutating tools need `confirm: true`. Without it they return
   `SCO_CONFIRM_REQUIRED` **and the exact argv that would have run**, so the
   caller can show the user before retrying.
-- `dryRun: true` returns the argv without executing anything. For CCI app
-  creation it also echoes the generated YAML.
+- `dryRun: true` returns the argv without executing anything, and works before
+  confirming (that is how a caller inspects what it is being asked to approve).
+  It also works under `SCO_READ_ONLY=1` and, for CCI app creation, echoes the
+  generated YAML.
 - `SCO_READ_ONLY=1` rejects mutations before the process is spawned.
 - Commands are spawned without a shell: no quoting bugs, no injection.
-- Each call has a timeout (`SIGTERM`, then `SIGKILL`) and a byte cap per stream.
+- Each call has a timeout (`SIGTERM`, then `SIGKILL`, then a final deadline) and
+  a byte cap per stream.
+- Recognizable failures carry a `structuredContent.hint` naming the next step:
+  missing subcommand, missing subscription, rejected credentials, missing
+  permission.
 
 ## Examples
 
