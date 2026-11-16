@@ -180,6 +180,29 @@ export function failureResult(error: ScoError): CallToolResult {
   };
 }
 
+/**
+ * Turn a CLI failure into an actionable hint.
+ *
+ * The wrapper sees every failure verbatim, so it is the cheapest place to
+ * translate the CLI's terse errors into the next step a caller should take.
+ */
+export function diagnoseFailure(result: ScoRunResult): string | undefined {
+  const output = `${result.stderr}\n${result.stdout}`;
+  if (/unknown command|no such command/i.test(output)) {
+    return "the installed CLI does not expose this subcommand; call sco_capabilities to list what this version supports (components are versioned independently of the docs)";
+  }
+  if (/SubscriptionName is required/i.test(output)) {
+    return "the active profile has no subscription; pass SCO_SUBSCRIPTION or select a profile with sco_config_profiles_describe";
+  }
+  if (/\b401\b|Unauthorized|ExpiredToken|InvalidAccessKey/i.test(output)) {
+    return "credentials were rejected; refresh the profile and re-run sco_doctor";
+  }
+  if (/\b403\b|Forbidden/i.test(output)) {
+    return "the profile is authenticated but not permitted to touch this resource";
+  }
+  return undefined;
+}
+
 export async function runScoTool(
   context: ToolContext,
   options: RunToolOptions,
@@ -218,15 +241,23 @@ export async function runScoTool(
       options.parseJson === false ? undefined : extractJson(result.stdout);
 
     if (!result.dryRun && result.exitCode !== 0) {
+      const hint = diagnoseFailure(result);
+      const payload = structured(result, json);
+      if (hint) payload.hint = hint;
       return {
         isError: true,
         content: [
           {
             type: "text",
-            text: renderText(result, { json, summary: options.summary }),
+            text: [
+              renderText(result, { json, summary: options.summary }),
+              hint ? `hint: ${hint}` : undefined,
+            ]
+              .filter((part): part is string => part !== undefined)
+              .join("\n\n"),
           },
         ],
-        structuredContent: structured(result, json),
+        structuredContent: payload,
       };
     }
 
