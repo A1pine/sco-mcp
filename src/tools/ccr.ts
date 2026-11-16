@@ -119,7 +119,7 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
     {
       title: "Create a CCR image build",
       description:
-        "Trigger a remote image build from a local Dockerfile (`sco ccr builds create`). Requires confirm: true. The context may be a local directory or an https tarball.",
+        "Trigger a remote image build from a local Dockerfile (`sco ccr builds create`). Requires confirm: true. The context may be a local directory or an https tarball. Needs a ccr component that ships `builds` (absent on sco-ccr v1.2.0 — check sco_capabilities first).",
       inputSchema: {
         ...namespaceShape,
         dockerfile: z.string().min(1).describe("Path to the Dockerfile (-f)"),
@@ -155,7 +155,8 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
     "sco_ccr_build_list",
     {
       title: "List CCR builds",
-      description: "List image builds in a namespace (`sco ccr builds list`).",
+      description:
+        "List image builds in a namespace (`sco ccr builds list`). Needs a ccr component that ships `builds` — check sco_capabilities.",
       inputSchema: { ...namespaceShape },
     },
     guardTool(async (args) => {
@@ -171,7 +172,8 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
     "sco_ccr_build_get",
     {
       title: "Get a CCR build",
-      description: "Fetch build details (`sco ccr builds get`).",
+      description:
+        "Fetch build details (`sco ccr builds get`). Needs a ccr component that ships `builds` — check sco_capabilities.",
       inputSchema: { ...buildIdShape },
     },
     guardTool(async (args) => {
@@ -189,7 +191,7 @@ export function registerCcrTools(server: McpServer, context: ToolContext): void 
     {
       title: "Read a CCR build log",
       description:
-        "Fetch the log of an image build (`sco ccr builds log`). Logs are returned as-is, not parsed.",
+        "Fetch the log of an image build (`sco ccr builds log`). Logs are returned as-is, not parsed. Needs a ccr component that ships `builds` — check sco_capabilities.",
       inputSchema: { ...buildIdShape },
     },
     guardTool(async (args) => {
