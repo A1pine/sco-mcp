@@ -19,7 +19,36 @@ if (log) {
 
 const scenario = argv[0] ?? "echo";
 
-switch (scenario) {
+/** Help text mirrors the two layouts the real components emit. */
+const HELP = {
+  acp: [
+    "  ## Available Commands",
+    "",
+    "  • jobs        Manage jobs",
+    "",
+    "  ## Flags",
+    "",
+    "  • -h, --help  Help for acp",
+    "",
+  ].join("\n"),
+  ccr: [
+    "Available Commands:",
+    "  help        Help about any command",
+    "  images      List and get images for ccr.",
+    "  labels      Create and manage labels for ccr repository.",
+    "  namespaces  List and get namespaces for ccr.",
+    "  version     Print ccr version",
+    "",
+    "Flags:",
+    "  -h, --help  help for ccr",
+    "",
+  ].join("\n"),
+  broken: "something went wrong\n",
+};
+
+if (argv[1] === "--help") {
+  process.stdout.write(HELP[scenario] ?? "Available Commands:\n  help  Help\n\nFlags:\n");
+} else switch (scenario) {
   case "echo": {
     process.stdout.write(`${JSON.stringify({ argv })}\n`);
     break;

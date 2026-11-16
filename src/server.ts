@@ -13,6 +13,7 @@ import type { ToolContext } from "./tools/context.js";
 import { registerAcpTools } from "./tools/acp.js";
 import { registerAec2Tools } from "./tools/aec2.js";
 import { registerAfsTools } from "./tools/afs.js";
+import { registerCapabilityTools } from "./tools/capabilities.js";
 import { registerCciTools } from "./tools/cci.js";
 import { registerCcrTools } from "./tools/ccr.js";
 import { registerRawTool } from "./tools/raw.js";
@@ -52,6 +53,7 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
   );
 
   registerDiagnosticsTools(server, context);
+  registerCapabilityTools(server, context);
   registerAcpTools(server, context);
   registerCciTools(server, context);
   registerAec2Tools(server, context);
