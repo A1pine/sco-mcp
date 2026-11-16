@@ -4,7 +4,10 @@
  * Design notes:
  * - `spawn` is used without a shell, so no argument can be reinterpreted by sh.
  * - Output is captured with a hard byte cap to protect the MCP host context.
- * - Timeouts escalate SIGTERM -> SIGKILL, so a wedged CLI cannot hang the server.
+ * - Timeouts escalate SIGTERM -> SIGKILL against the whole process group, and a
+ *   final deadline settles the promise even if a surviving process keeps the
+ *   pipes open. `sco` is a launcher that forks a runtime, so killing only the
+ *   direct child would leave the server waiting for EOF forever.
  * - Non-zero exit codes are returned, not thrown; the tool layer decides whether
  *   a given command is allowed to fail (e.g. `describe` of a missing job).
  */
@@ -107,6 +110,11 @@ export class CliRunner implements ScoRunner {
     const limit = request.maxOutputBytes ?? this.maxOutputBytes;
 
     return await new Promise<ScoRunResult>((resolve, reject) => {
+      // `sco` is a launcher that forks a runtime child. Running it in its own
+      // process group lets a timeout take down that child too, instead of
+      // leaving it holding our pipes open.
+      const useProcessGroup = process.platform !== "win32";
+
       let child: ReturnType<typeof spawn>;
       try {
         child = spawn(this.bin, request.argv, {
@@ -114,6 +122,7 @@ export class CliRunner implements ScoRunner {
           env: { ...this.baseEnv, ...request.env },
           shell: false,
           stdio: ["ignore", "pipe", "pipe"],
+          detached: useProcessGroup,
         });
       } catch (error) {
         reject(this.spawnError(error, command));
@@ -150,18 +159,53 @@ export class CliRunner implements ScoRunner {
         errBytes = collect(errChunks, chunk, errBytes);
       });
 
+      const terminate = (signal: NodeJS.Signals): void => {
+        const pid = child.pid;
+        if (pid === undefined) return;
+        try {
+          if (useProcessGroup) process.kill(-pid, signal);
+          else child.kill(signal);
+        } catch {
+          try {
+            child.kill(signal);
+          } catch {
+            // Already gone.
+          }
+        }
+      };
+
+      const timeoutError = (): ScoError =>
+        new ScoError("SCO_TIMEOUT", `sco command timed out after ${timeoutMs}ms`, {
+          command,
+          timeoutMs,
+        });
+
+      const timers: NodeJS.Timeout[] = [];
+      const abortTimeout = (): void => {
+        if (settled) return;
+        settled = true;
+        for (const timer of timers) clearTimeout(timer);
+        reject(timeoutError());
+      };
+
       const killTimer = setTimeout(() => {
         timedOut = true;
-        child.kill("SIGTERM");
-        const hardKill = setTimeout(() => child.kill("SIGKILL"), this.killGraceMs);
-        hardKill.unref();
+        terminate("SIGTERM");
+        const hardKill = setTimeout(() => {
+          terminate("SIGKILL");
+          // A process that escaped our group can still hold the pipes open, so
+          // settle on a deadline instead of waiting for an EOF that never comes.
+          timers.push(setTimeout(abortTimeout, this.killGraceMs + 1_000));
+        }, this.killGraceMs);
+        timers.push(hardKill);
       }, timeoutMs);
-      killTimer.unref();
+      timers.push(killTimer);
+      for (const timer of timers) timer.unref();
 
       const finish = (exitCode: number): void => {
         if (settled) return;
         settled = true;
-        clearTimeout(killTimer);
+        for (const timer of timers) clearTimeout(timer);
         resolve({
           argv: [...request.argv],
           command,
@@ -178,21 +222,24 @@ export class CliRunner implements ScoRunner {
       child.on("error", (error: NodeJS.ErrnoException) => {
         if (settled) return;
         settled = true;
-        clearTimeout(killTimer);
+        for (const timer of timers) clearTimeout(timer);
         reject(this.spawnError(error, command));
+      });
+
+      // Exit can arrive long before close when a descendant keeps the pipes
+      // open; a timed-out run never needs to wait for that.
+      child.on("exit", () => {
+        if (timedOut) abortTimeout();
       });
 
       child.on("close", (code, signal) => {
         if (timedOut) {
-          reject(
-            new ScoError("SCO_TIMEOUT", `sco command timed out after ${timeoutMs}ms`, {
-              command,
-              timeoutMs,
-            }),
-          );
+          abortTimeout();
           return;
         }
         if (signal && code === null) {
+          settled = true;
+          for (const timer of timers) clearTimeout(timer);
           reject(
             new ScoError("SCO_EXIT", `sco command terminated by signal ${signal}`, {
               command,

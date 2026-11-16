@@ -53,6 +53,29 @@ switch (scenario) {
     process.stdout.write("sco version v9.9.9-fake\n");
     break;
   }
+  case "stubborn": {
+    // Ignores SIGTERM so the runner has to escalate to SIGKILL.
+    process.on("SIGTERM", () => {});
+    setInterval(() => {}, 1_000);
+    break;
+  }
+  case "orphan": {
+    // Mimics the real launcher: a descendant keeps the inherited pipes open
+    // even after this process is killed.
+    const { spawn } = await import("node:child_process");
+    const grandchild = spawn(
+      process.execPath,
+      ["-e", "setTimeout(() => {}, 60000)"],
+      { stdio: ["ignore", "inherit", "inherit"], detached: true },
+    );
+    grandchild.unref();
+    if (process.env.SCO_FAKE_PIDFILE) {
+      writeFileSync(process.env.SCO_FAKE_PIDFILE, String(grandchild.pid));
+    }
+    process.on("SIGTERM", () => {});
+    setInterval(() => {}, 1_000);
+    break;
+  }
   case "writefile": {
     writeFileSync(argv[1], argv[2] ?? "");
     break;

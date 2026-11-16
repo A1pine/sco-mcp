@@ -73,6 +73,42 @@ describe("CliRunner", () => {
     );
   });
 
+  it("escalates to SIGKILL when the command ignores SIGTERM", async () => {
+    const startedAt = Date.now();
+    await assert.rejects(
+      () =>
+        runner({ defaultTimeoutMs: 200, killGraceMs: 100 }).run({
+          argv: ["stubborn"],
+        }),
+      (error: unknown) =>
+        error instanceof ScoError && error.code === "SCO_TIMEOUT",
+    );
+    assert.ok(Date.now() - startedAt < 3_000, "timeout must not hang");
+  });
+
+  it("settles even when a descendant keeps the pipes open", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sco-mcp-orphan-"));
+    const pidFile = join(dir, "grandchild.pid");
+    const startedAt = Date.now();
+    await assert.rejects(
+      () =>
+        runner({
+          defaultTimeoutMs: 200,
+          killGraceMs: 100,
+          env: { ...process.env, SCO_FAKE_PIDFILE: pidFile },
+        }).run({ argv: ["orphan"] }),
+      (error: unknown) =>
+        error instanceof ScoError && error.code === "SCO_TIMEOUT",
+    );
+    assert.ok(Date.now() - startedAt < 3_000, "timeout must not wait for EOF");
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  });
+
   it("reports a missing binary with an actionable code", async () => {
     await assert.rejects(
       () => runner({ bin: "/nonexistent/sco-binary" }).run({ argv: ["echo"] }),
