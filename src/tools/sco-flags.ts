@@ -9,10 +9,10 @@ import { z } from "zod";
 
 import { ScoError } from "../cli/errors.js";
 
-/** `volumeId[:subdir]:mountPath` */
+/** `volumeId[/subdir]:mountPath` — `sco acp jobs create --storage-mount` */
 export interface StorageMount {
   volumeId: string;
-  /** Subdirectory inside the volume; `/` when omitted. */
+  /** Subdirectory inside the volume; a leading `/` is stripped. */
   subdir?: string;
   /** Absolute path inside the container, usually `/data`. */
   path: string;
@@ -40,10 +40,17 @@ export function renderStorageMount(mount: StorageMount): string {
       `invalid storage mount subdir "${subdir}" (must not contain ':' or ',')`,
     );
   }
-  return subdir ? `${volumeId}:${subdir}:${path}` : `${volumeId}:${path}`;
+  const normalizedSubdir = subdir?.replace(/^\/+/, "");
+  if (subdir !== undefined && normalizedSubdir === "") {
+    throw new ScoError(
+      "SCO_INVALID_ARGS",
+      `invalid storage mount subdir "${subdir}" (must name a directory inside the volume)`,
+    );
+  }
+  return normalizedSubdir ? `${volumeId}/${normalizedSubdir}:${path}` : `${volumeId}:${path}`;
 }
 
-/** `key1:value1,key2:value2` */
+/** `key1=value1,key2=value2` — `sco acp jobs create --env` */
 export function renderEnvPairs(env: Record<string, string> | undefined): string | undefined {
   if (!env) return undefined;
   const entries = Object.entries(env);
@@ -63,7 +70,7 @@ export function renderEnvPairs(env: Record<string, string> | undefined): string 
           `invalid value for env var "${key}": commas would break the CLI list format`,
         );
       }
-      return `${key}:${value}`;
+      return `${key}=${value}`;
     })
     .join(",");
 }

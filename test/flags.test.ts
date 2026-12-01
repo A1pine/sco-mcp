@@ -36,7 +36,11 @@ describe("renderStorageMount", () => {
     );
     assert.equal(
       renderStorageMount({ volumeId: "vol-1", subdir: "datasets", path: "/data" }),
-      "vol-1:datasets:/data",
+      "vol-1/datasets:/data",
+    );
+    assert.equal(
+      renderStorageMount({ volumeId: "vol-1", subdir: "/datasets", path: "/data" }),
+      "vol-1/datasets:/data",
     );
   });
 
@@ -60,7 +64,7 @@ describe("renderStorageMount", () => {
 
 describe("renderEnvPairs", () => {
   it("joins pairs and ignores an empty record", () => {
-    assert.equal(renderEnvPairs({ A: "1", B: "2" }), "A:1,B:2");
+    assert.equal(renderEnvPairs({ A: "1", B: "2" }), "A=1,B=2");
     assert.equal(renderEnvPairs({}), undefined);
     assert.equal(renderEnvPairs(undefined), undefined);
   });

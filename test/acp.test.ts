@@ -70,8 +70,8 @@ describe("acp job tools", () => {
         "--command=cd /workspace && python train.py",
         "--priority=HIGH",
         "--quota-type=spot",
-        "--storage-mount=vol-1:datasets:/data,vol-2:/checkpoints",
-        "--env=WANDB_MODE:offline,RANK:0",
+        "--storage-mount=vol-1/datasets:/data,vol-2:/checkpoints",
+        "--env=WANDB_MODE=offline,RANK=0",
         "--enable-fault-tolerance",
         "--retry-times=3",
       ]);
