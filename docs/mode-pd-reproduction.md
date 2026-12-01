@@ -119,7 +119,7 @@ without restarting the MCP host.
 - **ACP/CCI log endpoints truncate long jobs**, so every script mirrors its log
   into AFS marker filenames (`mark-<job>/NNNNN_<base64 chunk>`).
 - CCI deletes are asynchronous: recreating an app name immediately returns
-  `409 AlreadyExists`, so `sco-cci-run.sh` retries with backoff.
+  `409 AlreadyExists`, so `sco-run.sh` retries with backoff.
 
 ## Patches applied to mode-pd (idempotent, inside `body_repro.sh`)
 
