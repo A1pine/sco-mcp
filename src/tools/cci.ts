@@ -123,7 +123,7 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
     {
       title: "List CCI apps",
       description:
-        "List Cloud Container Instances in a workspace (`sco cci apps list`), returning JSON. Filters are applied by the CLI.",
+        "List Cloud Container Instances in a workspace (`sco cci apps list`). Filters are applied by the CLI; this subcommand prints a table and has no -o json flag.",
       inputSchema: {
         ...workspaceShape,
         keyword: z
@@ -146,7 +146,6 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
           state: args.state,
           "page-token": args.pageToken,
           "page-size": args.pageSize,
-          "-o": "json",
         },
       });
       return await runScoTool(context, { argv });

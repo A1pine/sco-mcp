@@ -38,7 +38,7 @@ describe("cci app tools", () => {
     }
   });
 
-  it("lists apps with filters and requests JSON", async () => {
+  it("lists apps with filters (table output, no -o)", async () => {
     const h = await createHarness({ env: ENV, handler: () => ({ stdout: "[]" }) });
     try {
       await h.call("sco_cci_app_list", {
@@ -58,7 +58,6 @@ describe("cci app tools", () => {
         "--state=RUNNING",
         "--page-token=3",
         "--page-size=100",
-        "-o=json",
       ]);
     } finally {
       await h.close();
