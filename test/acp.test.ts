@@ -81,6 +81,26 @@ describe("acp job tools", () => {
     }
   });
 
+  it("passes zero retries to the CLI without enabling fault tolerance", async () => {
+    const h = await createHarness({ env: ENV });
+    try {
+      for (const enableFaultTolerance of [undefined, false]) {
+        const result = await h.call("sco_acp_job_create", {
+          ...CREATE_ARGS,
+          enableFaultTolerance,
+          retryTimes: 0,
+          confirm: true,
+        });
+        assert.equal(result.isError, undefined);
+        const { argv } = h.runner.lastRequest();
+        assert.ok(argv.includes("--retry-times=0"));
+        assert.ok(!argv.includes("--enable-fault-tolerance"));
+      }
+    } finally {
+      await h.close();
+    }
+  });
+
   it("refuses to create without confirmation and never invokes the CLI", async () => {
     const h = await createHarness({ env: ENV });
     try {
@@ -213,10 +233,64 @@ describe("acp job tools", () => {
         "stream-logs",
         "--workspace-name=ws-1",
         "--worker-name=master-0",
-        "--container_name=main",
+        "--container-name=main",
         "job-42",
       ]);
       assert.ok(!argv.includes("--follow"));
+      assert.equal(h.runner.requests.length, 1);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("uses the legacy container flag when the CLI rejects the current spelling", async () => {
+    const h = await createHarness({
+      env: ENV,
+      handler: ({ argv }) =>
+        argv.includes("--container-name=main")
+          ? { exitCode: 1, stderr: "Error: unknown flag: --container-name\nUsage: stream-logs" }
+          : { stdout: "training started\n" },
+    });
+    try {
+      const result = await h.call("sco_acp_job_logs", { jobId: "job-42", containerName: "main" });
+      assert.equal(result.isError, undefined);
+      assert.equal(payloadOf(result).stdout, "training started\n");
+      assert.deepEqual(h.runner.requests.map(({ argv }) => argv.at(-2)), [
+        "--container-name=main",
+        "--container_name=main",
+      ]);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("does not retry named log requests when the failure has another cause", async () => {
+    const h = await createHarness({
+      env: ENV,
+      handler: () => ({ exitCode: 1, stderr: "Error: 403 Forbidden" }),
+    });
+    try {
+      const result = await h.call("sco_acp_job_logs", { jobId: "job-42", containerName: "main" });
+      assert.equal(result.isError, true);
+      assert.equal(payloadOf(result).stderr, "Error: 403 Forbidden");
+      assert.equal(h.runner.requests.length, 1);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("omits the container flag when using the default container", async () => {
+    const h = await createHarness({ env: ENV });
+    try {
+      const result = await h.call("sco_acp_job_logs", { jobId: "job-42" });
+      assert.equal(result.isError, undefined);
+      assert.deepEqual(h.runner.lastRequest().argv, [
+        "acp",
+        "jobs",
+        "stream-logs",
+        "--workspace-name=ws-1",
+        "job-42",
+      ]);
     } finally {
       await h.close();
     }

@@ -228,6 +228,33 @@ describe("cci app tools", () => {
     }
   });
 
+  it("rejects empty port updates and sends a nonempty port list", async () => {
+    const h = await createHarness({ env: ENV });
+    try {
+      for (const dryRun of [true, false]) {
+        const result = await h.call("sco_cci_app_update", {
+          appName: "app-1",
+          ports: [],
+          confirm: true,
+          dryRun,
+        });
+        assert.equal(result.isError, true);
+        assert.match(textOf(result), /ports must contain at least one port/);
+        assert.equal(h.runner.requests.length, 0);
+      }
+
+      const result = await h.call("sco_cci_app_update", {
+        appName: "app-1",
+        ports: [80, 443],
+        confirm: true,
+      });
+      assert.equal(payloadOf(result).exitCode, 0);
+      assert.equal(flagValue(h.runner.lastRequest().argv, "--ports"), "80,443");
+    } finally {
+      await h.close();
+    }
+  });
+
   it("requires confirmation for start and stop", async () => {
     const h = await createHarness({ env: ENV });
     try {

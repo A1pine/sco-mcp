@@ -84,6 +84,22 @@ describe("diagnostics tools", () => {
     }
   });
 
+  for (const stream of ["stdout", "stderr"] as const) {
+    it(`reports structured ${stream} clipping below the runner limit`, async () => {
+      const output = "x".repeat(25_000);
+      const h = await createHarness({ handler: () => ({ [stream]: output }) });
+      try {
+        const result = await h.call("sco_version");
+        const payload = payloadOf(result);
+        assert.equal(payload.truncated, true);
+        assert.match(String(payload[stream]), /5000 characters clipped/);
+        assert.ok(textOf(result).includes(output));
+      } finally {
+        await h.close();
+      }
+    });
+  }
+
   it("reports a non-zero exit as an MCP error with stderr", async () => {
     const h = await createHarness({
       handler: () => ({ exitCode: 2, stderr: "invalid profile" }),

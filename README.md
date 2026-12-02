@@ -29,7 +29,8 @@ reporting an active profile.
 | `sco` is a launcher that forks a runtime child | timeouts signal the whole process group, then settle on a deadline instead of waiting for EOF (a surviving child would otherwise hold the pipes open forever) |
 | `sco version` reports on stderr, not stdout | `sco_doctor` reports both streams |
 | `sco ccr images list` / `sco ccr labels list` can block on registry access | returns `SCO_TIMEOUT` after `SCO_TIMEOUT_MS` instead of hanging |
-| `--container_name` uses an underscore in `acp jobs stream-logs` | mapped explicitly, not derived from the flag name |
+| ACP log commands expose the container flag as `--container-name` or `--container_name` | Prefer the hyphenated flag. Retry with the underscore spelling only when the CLI rejects the flag. |
+| CCR components expose the chip flag as `--chip` or `--chips` | Use the shared `-c` alias. |
 
 ## Install
 
@@ -80,9 +81,12 @@ Explicit tool arguments always win over environment defaults.
 
 ## Tools
 
-All tools are prefixed `sco_`. Every result carries `structuredContent` with
+All tools are prefixed `sco_`. CLI command results carry `structuredContent` with
 `command`, `exitCode`, `stdout`, `stderr`, `truncated`, `dryRun`, `durationMs`
 and, when stdout parses as JSON, the parsed `json` payload.
+`truncated` is true when the process capture or either structured text
+stream was clipped. Parsed JSON can still be complete if only its structured
+text representation was clipped.
 
 ### Diagnostics (7)
 
