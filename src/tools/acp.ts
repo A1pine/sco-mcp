@@ -102,7 +102,12 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
           .boolean()
           .optional()
           .describe("Requires enableFaultTolerance"),
-        retryTimes: z.number().int().min(0).optional(),
+        retryTimes: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Number of retries. Positive counts require enableFaultTolerance."),
         az: z.string().optional().describe("Availability zone (required for public clusters)"),
         vpcId: z.string().optional().describe("VPC id (required for public clusters)"),
         ...mutationShape,
@@ -110,12 +115,11 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       annotations: { destructiveHint: true, idempotentHint: false },
     },
     guardTool(async (args) => {
-      // Both options are documented as requiring fault tolerance; sending them
-      // alone makes the CLI reject the whole submission with a vague error.
+      // Explicitly disabling retries works even with fault tolerance disabled.
       if (args.enableFaultTolerance !== true) {
         for (const [flag, value] of [
           ["enableAnomalyDetection", args.enableAnomalyDetection],
-          ["retryTimes", args.retryTimes],
+          ["retryTimes", args.retryTimes === 0 ? undefined : args.retryTimes],
         ] as const) {
           if (value !== undefined) {
             throw new ScoError(
@@ -268,17 +272,34 @@ export function registerAcpTools(server: McpServer, context: ToolContext): void 
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     guardTool(async (args) => {
-      const argv = buildCommand(["acp", "jobs", "stream-logs"], {
-        flags: {
-          ...globals,
-          workspaceName: resolveWorkspace(context.config, args.workspace),
-          workerName: args.workerName,
-          // The CLI spells this one flag with an underscore; see stream-logs docs.
-          "--container_name": args.containerName,
-        },
-        positional: [args.jobId],
-      });
-      return runScoTool(context, { argv, parseJson: false });
+      const workspace = resolveWorkspace(context.config, args.workspace);
+      const fetchLogs = (containerFlag: "--container-name" | "--container_name") =>
+        runScoTool(context, {
+          argv: buildCommand(["acp", "jobs", "stream-logs"], {
+            flags: {
+              ...globals,
+              workspaceName: workspace,
+              workerName: args.workerName,
+              [containerFlag]: args.containerName,
+            },
+            positional: [args.jobId],
+          }),
+          parseJson: false,
+        });
+      const result = await fetchLogs("--container-name");
+      const { exitCode, stderr } = result.structuredContent ?? {};
+      // Some releases expose the underscore spelling. Only retry a parser
+      // rejection of this flag, since other failures may be remote errors.
+      if (
+        args.containerName !== undefined &&
+        typeof exitCode === "number" &&
+        exitCode > 0 &&
+        typeof stderr === "string" &&
+        /^(?:Error:[ \t]*)?unknown flag:[ \t]*--container-name(?:=[^\r\n]*)?[ \t\r]*$/im.test(stderr)
+      ) {
+        return fetchLogs("--container_name");
+      }
+      return result;
     }),
   );
 

@@ -193,7 +193,10 @@ export function registerCciTools(server: McpServer, context: ToolContext): void 
         ...appNameShape,
         replicas: z.number().int().min(1).max(128).optional(),
         displayName: z.string().min(1).optional(),
-        ports: z.array(z.number().int().min(1).max(65535)).optional(),
+        ports: z
+          .array(z.number().int().min(1).max(65535))
+          .min(1, "ports must contain at least one port")
+          .optional(),
         ...mutationShape,
       },
     },

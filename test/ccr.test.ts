@@ -162,7 +162,7 @@ describe("ccr tools", () => {
     }
   });
 
-  it("sends only the supplied label dimensions", async () => {
+  it("sends only the supplied label dimensions using the portable chip alias", async () => {
     const h = await createHarness({ env: {} });
     try {
       await h.call("sco_ccr_label_update", {
@@ -176,7 +176,7 @@ describe("ccr tools", () => {
         "labels",
         "update",
         "-n=cli-dev",
-        "--chip=gpu,cpu",
+        "-c=gpu,cpu",
         "--os=ubuntu20",
         "--products=acp,ams",
         "test",

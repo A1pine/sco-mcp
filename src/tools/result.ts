@@ -67,12 +67,14 @@ function renderText(
 }
 
 function structured(result: ScoRunResult, json?: unknown): Record<string, unknown> {
+  const stdout = clip(result.stdout, STRUCTURED_STDOUT_CAP);
+  const stderr = clip(result.stderr, STRUCTURED_STDOUT_CAP);
   const payload: Record<string, unknown> = {
     command: result.command,
     exitCode: result.exitCode,
-    stdout: clip(result.stdout, STRUCTURED_STDOUT_CAP).text,
-    stderr: clip(result.stderr, STRUCTURED_STDOUT_CAP).text,
-    truncated: result.truncated,
+    stdout: stdout.text,
+    stderr: stderr.text,
+    truncated: result.truncated || stdout.clipped || stderr.clipped,
     dryRun: result.dryRun,
     durationMs: result.durationMs,
   };

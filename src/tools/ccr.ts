@@ -28,7 +28,7 @@ const buildIdShape = {
 
 /** Every tag dimension accepted by `sco ccr labels update`. */
 const LABEL_DIMENSIONS = {
-  chip: "--chip",
+  chip: "-c",
   algorithm: "--algorithm",
   driver: "--driver",
   framework: "--framework",
